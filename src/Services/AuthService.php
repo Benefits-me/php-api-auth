@@ -211,6 +211,7 @@ class AuthService implements AuthServiceInterface
 
     /**
      * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
      * @throws ConnectionException
      */
     public function sendOnboardingOtp(string $email): bool
@@ -230,6 +231,7 @@ class AuthService implements AuthServiceInterface
     /**
      * @return array{verification_token: string}
      * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
      * @throws ConnectionException
      */
     public function verifyOnboardingOtp(string $email, string $otp): array
@@ -250,6 +252,7 @@ class AuthService implements AuthServiceInterface
     /**
      * @return array{token: string, expires_at: array|null}
      * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
      * @throws ConnectionException
      */
     public function attachOnboardingAdmin(int $companyId, string $contactEmail, string $verificationToken): array
@@ -271,6 +274,7 @@ class AuthService implements AuthServiceInterface
     /**
      * @return array{company_id: int, ability: string}
      * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
      * @throws ConnectionException
      */
     public function validateOnboardingToken(string $token): array
