@@ -56,4 +56,31 @@ interface AuthServiceInterface
      * @throws ConnectionException
      */
     public function me(): array;
+
+    /**
+     * @throws FailedRequestException
+     * @throws ConnectionException
+     */
+    public function sendOnboardingOtp(string $email): bool;
+
+    /**
+     * @return array{verification_token: string}
+     * @throws FailedRequestException
+     * @throws ConnectionException
+     */
+    public function verifyOnboardingOtp(string $email, string $otp): array;
+
+    /**
+     * @return array{token: string, expires_at: array|null}
+     * @throws FailedRequestException
+     * @throws ConnectionException
+     */
+    public function attachOnboardingAdmin(int $companyId, string $contactEmail, string $verificationToken): array;
+
+    /**
+     * @return array{company_id: int, ability: string}
+     * @throws FailedRequestException
+     * @throws ConnectionException
+     */
+    public function validateOnboardingToken(string $token): array;
 }

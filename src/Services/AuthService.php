@@ -18,12 +18,15 @@ class AuthService implements AuthServiceInterface
 
     protected string $apiVersion;
 
+    protected string|null $serviceSecret;
+
     public function __construct(
         private readonly TokenProviderInterface $tokenProvider
     )
     {
         $this->apiBaseUrl = config('api-auth.url');
         $this->apiVersion = config('api-auth.version');
+        $this->serviceSecret = config('api-auth.service_secret');
     }
 
     private function buildHeader(array $headers = []): array
@@ -32,6 +35,13 @@ class AuthService implements AuthServiceInterface
             'Accept' => 'application/json',
             'X-API-Version' => $this->apiVersion,
         ], $headers);
+    }
+
+    private function serviceSecretHttpClient(): PendingRequest
+    {
+        return Http::withHeaders($this->buildHeader([
+            'X-Service-Secret' => $this->serviceSecret,
+        ]));
     }
 
     private function httpClient(
@@ -173,5 +183,83 @@ class AuthService implements AuthServiceInterface
         }
 
         return $data;
+    }
+
+    /**
+     * @throws FailedRequestException
+     * @throws ConnectionException
+     */
+    public function sendOnboardingOtp(string $email): bool
+    {
+        $response = $this->serviceSecretHttpClient()
+            ->post($this->url('/onboarding/otp'), [
+                'email' => $email,
+            ]);
+
+        if ( ! $response->successful()) {
+            throw new FailedRequestException('Sending the onboarding OTP failed.', $response->status());
+        }
+
+        return true;
+    }
+
+    /**
+     * @return array{verification_token: string}
+     * @throws FailedRequestException
+     * @throws ConnectionException
+     */
+    public function verifyOnboardingOtp(string $email, string $otp): array
+    {
+        $response = $this->serviceSecretHttpClient()
+            ->post($this->url('/onboarding/verify'), [
+                'email' => $email,
+                'otp' => $otp,
+            ]);
+
+        if ( ! $response->successful()) {
+            throw new FailedRequestException('Onboarding OTP verification failed.', $response->status());
+        }
+
+        return $response->json();
+    }
+
+    /**
+     * @return array{token: string, expires_at: array|null}
+     * @throws FailedRequestException
+     * @throws ConnectionException
+     */
+    public function attachOnboardingAdmin(int $companyId, string $contactEmail, string $verificationToken): array
+    {
+        $response = $this->serviceSecretHttpClient()
+            ->post($this->url('/onboarding/attach-admin'), [
+                'company_id' => $companyId,
+                'contact_email' => $contactEmail,
+                'verification_token' => $verificationToken,
+            ]);
+
+        if ( ! $response->successful()) {
+            throw new FailedRequestException('Attaching the onboarding admin failed.', $response->status());
+        }
+
+        return $response->json();
+    }
+
+    /**
+     * @return array{company_id: int, ability: string}
+     * @throws FailedRequestException
+     * @throws ConnectionException
+     */
+    public function validateOnboardingToken(string $token): array
+    {
+        $response = $this->serviceSecretHttpClient()
+            ->post($this->url('/onboarding/validate-token'), [
+                'token' => $token,
+            ]);
+
+        if ( ! $response->successful()) {
+            throw new FailedRequestException('Onboarding token validation failed.', $response->status());
+        }
+
+        return $response->json();
     }
 }

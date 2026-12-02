@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+use BenefitsMe\ApiAuth\Contracts\TokenProviderInterface;
+use BenefitsMe\ApiAuth\Exceptions\FailedRequestException;
+use BenefitsMe\ApiAuth\Services\AuthService;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Http;
+
+beforeEach(function () {
+    Config::set('api-auth.url', 'https://fake-auth-api.com');
+    Config::set('api-auth.version', 'v1');
+    Config::set('api-auth.service_secret', 'top-secret');
+
+    $this->tokenProviderMock = Mockery::mock(TokenProviderInterface::class);
+    $this->authService = new AuthService($this->tokenProviderMock);
+});
+
+// sendOnboardingOtp
+
+test('it sends the onboarding OTP and sends the service secret header', function () {
+    $apiUrl = config('api-auth.url');
+    Http::fake([
+        $apiUrl . '/onboarding/otp' => Http::response(null, 200),
+    ]);
+
+    $result = $this->authService->sendOnboardingOtp('hr@betrieb.example');
+
+    expect($result)->toBeTrue();
+
+    Http::assertSent(function ($request) use ($apiUrl) {
+        return $request->url() === $apiUrl . '/onboarding/otp'
+            && $request->hasHeader('X-Service-Secret', 'top-secret')
+            && ! $request->hasHeader('Authorization')
+            && $request['email'] === 'hr@betrieb.example';
+    });
+});
+
+test('it throws a failed request exception carrying the http status on 429 throttling', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/otp' => Http::response(['message' => 'Too many requests'], 429),
+    ]);
+
+    try {
+        $this->authService->sendOnboardingOtp('hr@betrieb.example');
+        $this->fail('Expected a FailedRequestException.');
+    } catch (FailedRequestException $e) {
+        expect($e->getCode())->toBe(429);
+    }
+});
+
+test('it throws a failed request exception carrying the http status on 403 public provider', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/otp' => Http::response(['message' => 'Public provider'], 403),
+    ]);
+
+    try {
+        $this->authService->sendOnboardingOtp('hr@gmail.com');
+        $this->fail('Expected a FailedRequestException.');
+    } catch (FailedRequestException $e) {
+        expect($e->getCode())->toBe(403);
+    }
+});
+
+test('it lets a connection exception from sendOnboardingOtp propagate', function () {
+    Http::fake(fn () => throw new ConnectionException('Network error'));
+
+    expect(fn () => $this->authService->sendOnboardingOtp('hr@betrieb.example'))
+        ->toThrow(ConnectionException::class);
+});
+
+// verifyOnboardingOtp
+
+test('it verifies the onboarding OTP and returns the verification token', function () {
+    $apiUrl = config('api-auth.url');
+    Http::fake([
+        $apiUrl . '/onboarding/verify' => Http::response(['verification_token' => 'signed-token'], 200),
+    ]);
+
+    $result = $this->authService->verifyOnboardingOtp('hr@betrieb.example', '123456');
+
+    expect($result)->toBe(['verification_token' => 'signed-token']);
+
+    Http::assertSent(function ($request) use ($apiUrl) {
+        return $request->url() === $apiUrl . '/onboarding/verify'
+            && $request->hasHeader('X-Service-Secret', 'top-secret')
+            && $request['email'] === 'hr@betrieb.example'
+            && $request['otp'] === '123456';
+    });
+});
+
+test('it throws a failed request exception carrying the http status on a wrong otp', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/verify' => Http::response(['message' => 'Invalid OTP'], 422),
+    ]);
+
+    try {
+        $this->authService->verifyOnboardingOtp('hr@betrieb.example', '000000');
+        $this->fail('Expected a FailedRequestException.');
+    } catch (FailedRequestException $e) {
+        expect($e->getCode())->toBe(422);
+    }
+});
+
+// attachOnboardingAdmin
+
+test('it attaches the onboarding admin and returns the onboarding token', function () {
+    $apiUrl = config('api-auth.url');
+    $expiresAt = ['datetime' => '2026-12-03T10:00:00+00:00', 'string' => null, 'human' => null];
+    Http::fake([
+        $apiUrl . '/onboarding/attach-admin' => Http::response([
+            'token' => 'onboarding-sanctum-token',
+            'expires_at' => $expiresAt,
+        ], 200),
+    ]);
+
+    $result = $this->authService->attachOnboardingAdmin(42, 'hr@betrieb.example', 'signed-token');
+
+    expect($result)->toBe(['token' => 'onboarding-sanctum-token', 'expires_at' => $expiresAt]);
+
+    Http::assertSent(function ($request) use ($apiUrl) {
+        return $request->url() === $apiUrl . '/onboarding/attach-admin'
+            && $request->hasHeader('X-Service-Secret', 'top-secret')
+            && $request['company_id'] === 42
+            && $request['contact_email'] === 'hr@betrieb.example'
+            && $request['verification_token'] === 'signed-token';
+    });
+});
+
+test('it throws a failed request exception carrying the http status when the company already has an admin', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/attach-admin' => Http::response(['message' => 'Admin already attached'], 409),
+    ]);
+
+    try {
+        $this->authService->attachOnboardingAdmin(42, 'hr@betrieb.example', 'signed-token');
+        $this->fail('Expected a FailedRequestException.');
+    } catch (FailedRequestException $e) {
+        expect($e->getCode())->toBe(409);
+    }
+});
+
+// validateOnboardingToken
+
+test('it validates the onboarding token and returns company id and ability', function () {
+    $apiUrl = config('api-auth.url');
+    Http::fake([
+        $apiUrl . '/onboarding/validate-token' => Http::response(['company_id' => 42, 'ability' => 'onboarding'], 200),
+    ]);
+
+    $result = $this->authService->validateOnboardingToken('onboarding-sanctum-token');
+
+    expect($result)->toBe(['company_id' => 42, 'ability' => 'onboarding']);
+
+    Http::assertSent(function ($request) use ($apiUrl) {
+        return $request->url() === $apiUrl . '/onboarding/validate-token'
+            && $request->hasHeader('X-Service-Secret', 'top-secret')
+            && ! $request->hasHeader('Authorization')
+            && $request['token'] === 'onboarding-sanctum-token';
+    });
+});
+
+test('it throws a failed request exception carrying the http status on an invalid onboarding token', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/validate-token' => Http::response(['message' => 'Invalid token'], 401),
+    ]);
+
+    try {
+        $this->authService->validateOnboardingToken('expired-or-wrong');
+        $this->fail('Expected a FailedRequestException.');
+    } catch (FailedRequestException $e) {
+        expect($e->getCode())->toBe(401);
+    }
+});
