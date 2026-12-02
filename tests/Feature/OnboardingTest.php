@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use BenefitsMe\ApiAuth\Contracts\TokenProviderInterface;
 use BenefitsMe\ApiAuth\Exceptions\FailedRequestException;
+use BenefitsMe\ApiAuth\Exceptions\ServiceSecretMissingException;
 use BenefitsMe\ApiAuth\Services\AuthService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Config;
@@ -16,6 +17,22 @@ beforeEach(function () {
 
     $this->tokenProviderMock = Mockery::mock(TokenProviderInterface::class);
     $this->authService = new AuthService($this->tokenProviderMock);
+});
+
+// service secret guard, cross-cutting for all four onboarding methods
+
+test('it throws a service secret missing exception instead of sending an empty header', function () {
+    Config::set('api-auth.service_secret', null);
+    $this->authService = new AuthService($this->tokenProviderMock);
+
+    Http::fake([
+        config('api-auth.url') . '/onboarding/otp' => Http::response(null, 200),
+    ]);
+
+    expect(fn () => $this->authService->sendOnboardingOtp('hr@betrieb.example'))
+        ->toThrow(ServiceSecretMissingException::class);
+
+    Http::assertNothingSent();
 });
 
 // sendOnboardingOtp
@@ -104,6 +121,15 @@ test('it throws a failed request exception carrying the http status on a wrong o
     }
 });
 
+test('it throws a failed request exception instead of a type error on an empty verify response body', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/verify' => Http::response(null, 200),
+    ]);
+
+    expect(fn () => $this->authService->verifyOnboardingOtp('hr@betrieb.example', '123456'))
+        ->toThrow(FailedRequestException::class);
+});
+
 // attachOnboardingAdmin
 
 test('it attaches the onboarding admin and returns the onboarding token', function () {
@@ -142,6 +168,15 @@ test('it throws a failed request exception carrying the http status when the com
     }
 });
 
+test('it throws a failed request exception instead of a type error on an empty attach-admin response body', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/attach-admin' => Http::response(null, 200),
+    ]);
+
+    expect(fn () => $this->authService->attachOnboardingAdmin(42, 'hr@betrieb.example', 'signed-token'))
+        ->toThrow(FailedRequestException::class);
+});
+
 // validateOnboardingToken
 
 test('it validates the onboarding token and returns company id and ability', function () {
@@ -173,4 +208,13 @@ test('it throws a failed request exception carrying the http status on an invali
     } catch (FailedRequestException $e) {
         expect($e->getCode())->toBe(401);
     }
+});
+
+test('it throws a failed request exception instead of a type error on an empty validate-token response body', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/validate-token' => Http::response(null, 200),
+    ]);
+
+    expect(fn () => $this->authService->validateOnboardingToken('onboarding-sanctum-token'))
+        ->toThrow(FailedRequestException::class);
 });

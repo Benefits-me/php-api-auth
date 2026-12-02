@@ -8,8 +8,10 @@ use BenefitsMe\ApiAuth\Contracts\AuthServiceInterface;
 use BenefitsMe\ApiAuth\Contracts\TokenProviderInterface;
 use BenefitsMe\ApiAuth\Enums\LoginWith;
 use BenefitsMe\ApiAuth\Exceptions\FailedRequestException;
+use BenefitsMe\ApiAuth\Exceptions\ServiceSecretMissingException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 class AuthService implements AuthServiceInterface
@@ -37,11 +39,33 @@ class AuthService implements AuthServiceInterface
         ], $headers);
     }
 
+    /**
+     * @throws ServiceSecretMissingException
+     */
     private function serviceSecretHttpClient(): PendingRequest
     {
-        return Http::withHeaders($this->buildHeader([
+        if (empty($this->serviceSecret)) {
+            throw new ServiceSecretMissingException();
+        }
+
+        return $this->httpClient(headers: [
             'X-Service-Secret' => $this->serviceSecret,
-        ]));
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     * @throws FailedRequestException
+     */
+    private function jsonOrFail(Response $response, string $failureMessage): array
+    {
+        $data = $response->json();
+
+        if ( ! is_array($data)) {
+            throw new FailedRequestException($failureMessage, $response->status());
+        }
+
+        return $data;
     }
 
     private function httpClient(
@@ -220,7 +244,7 @@ class AuthService implements AuthServiceInterface
             throw new FailedRequestException('Onboarding OTP verification failed.', $response->status());
         }
 
-        return $response->json();
+        return $this->jsonOrFail($response, 'Onboarding OTP verification returned an invalid response body.');
     }
 
     /**
@@ -241,7 +265,7 @@ class AuthService implements AuthServiceInterface
             throw new FailedRequestException('Attaching the onboarding admin failed.', $response->status());
         }
 
-        return $response->json();
+        return $this->jsonOrFail($response, 'Attaching the onboarding admin returned an invalid response body.');
     }
 
     /**
@@ -260,6 +284,6 @@ class AuthService implements AuthServiceInterface
             throw new FailedRequestException('Onboarding token validation failed.', $response->status());
         }
 
-        return $response->json();
+        return $this->jsonOrFail($response, 'Onboarding token validation returned an invalid response body.');
     }
 }

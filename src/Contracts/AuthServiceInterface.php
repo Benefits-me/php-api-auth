@@ -6,6 +6,7 @@ namespace BenefitsMe\ApiAuth\Contracts;
 
 use BenefitsMe\ApiAuth\Enums\LoginWith;
 use BenefitsMe\ApiAuth\Exceptions\FailedRequestException;
+use BenefitsMe\ApiAuth\Exceptions\ServiceSecretMissingException;
 use Illuminate\Http\Client\ConnectionException;
 
 interface AuthServiceInterface
@@ -59,6 +60,7 @@ interface AuthServiceInterface
 
     /**
      * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
      * @throws ConnectionException
      */
     public function sendOnboardingOtp(string $email): bool;
@@ -66,6 +68,7 @@ interface AuthServiceInterface
     /**
      * @return array{verification_token: string}
      * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
      * @throws ConnectionException
      */
     public function verifyOnboardingOtp(string $email, string $otp): array;
@@ -73,6 +76,7 @@ interface AuthServiceInterface
     /**
      * @return array{token: string, expires_at: array|null}
      * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
      * @throws ConnectionException
      */
     public function attachOnboardingAdmin(int $companyId, string $contactEmail, string $verificationToken): array;
@@ -80,6 +84,7 @@ interface AuthServiceInterface
     /**
      * @return array{company_id: int, ability: string}
      * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
      * @throws ConnectionException
      */
     public function validateOnboardingToken(string $token): array;
