@@ -12,6 +12,14 @@ composer require benefits-me/php-api-auth
 php artisan vendor:publish --provider="BenefitsMe\ApiAuth\Provider\AuthServiceProvider"
 ```
 
+### Configuration
+
+| Env var | Default | Required for |
+|---|---|---|
+| `AUTH_API_URL` | `https://auth.api.benefits.me` | all methods |
+| `AUTH_API_VERSION` | `1.0.0` | all methods |
+| `AUTH_API_SERVICE_SECRET` | none | the four `sendOnboardingOtp`/`verifyOnboardingOtp`/`attachOnboardingAdmin`/`validateOnboardingToken` methods — every call throws `ServiceSecretMissingException` without it |
+
 ## Project Structure
 
 ```text

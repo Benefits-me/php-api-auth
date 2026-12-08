@@ -35,6 +35,22 @@ test('it throws a service secret missing exception instead of sending an empty h
     Http::assertNothingSent();
 });
 
+test('it throws a service secret missing exception for an empty string secret, not just null', function () {
+    // The likely real-world misconfiguration is an env var present but blank (AUTH_API_SERVICE_SECRET=),
+    // which arrives here as '', not null — the guard must reject that too.
+    Config::set('api-auth.service_secret', '');
+    $this->authService = new AuthService($this->tokenProviderMock);
+
+    Http::fake([
+        config('api-auth.url') . '/onboarding/otp' => Http::response(null, 200),
+    ]);
+
+    expect(fn () => $this->authService->sendOnboardingOtp('hr@betrieb.example'))
+        ->toThrow(ServiceSecretMissingException::class);
+
+    Http::assertNothingSent();
+});
+
 test('it does not follow a redirect and never forwards the service secret', function () {
     Http::fake([
         config('api-auth.url') . '/onboarding/otp' => Http::response(null, 302, ['Location' => 'https://evil.example/x']),
@@ -138,8 +154,14 @@ test('it throws a failed request exception instead of a type error on an empty v
         config('api-auth.url') . '/onboarding/verify' => Http::response(null, 200),
     ]);
 
-    expect(fn () => $this->authService->verifyOnboardingOtp('hr@betrieb.example', '12345'))
-        ->toThrow(FailedRequestException::class);
+    try {
+        $this->authService->verifyOnboardingOtp('hr@betrieb.example', '12345');
+        $this->fail('Expected a FailedRequestException.');
+    } catch (FailedRequestException $e) {
+        // getCode() carries the real HTTP status even when it is 2xx (a malformed success body) —
+        // see jsonOrFail()'s own docblock. Pinned here so that comment stays an actual guarantee.
+        expect($e->getCode())->toBe(200);
+    }
 });
 
 test('it throws a failed request exception when a 200 verify response is valid JSON but lacks the verification token', function () {
