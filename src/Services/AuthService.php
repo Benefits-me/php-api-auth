@@ -55,7 +55,21 @@ class AuthService implements AuthServiceInterface
         ])->withoutRedirecting();
     }
 
-    // $requiredKeys are checked by presence only — a required key may still hold null.
+    // A wrong service secret and an invalid/expired token or OTP both answer 401/422 with no other
+    // distinguishing signal upstream (both ShouldntReport in api-auth) — carrying the server's own
+    // message lets a caller tell them apart for logging/Sentry, without exposing it to whoever
+    // triggered the request (see FailedRequestException::getServerMessage()).
+    private function failedRequest(Response $response, string $message): FailedRequestException
+    {
+        $serverMessage = $response->json('message');
+
+        return new FailedRequestException(
+            $message,
+            $response->status(),
+            serverMessage: is_string($serverMessage) && '' !== $serverMessage ? $serverMessage : null,
+        );
+    }
+
     /**
      * @param list<string> $requiredKeys
      * @return array<string, mixed>
@@ -69,6 +83,7 @@ class AuthService implements AuthServiceInterface
             throw new FailedRequestException($failureMessage, $response->status());
         }
 
+        // Checked by presence only — a required key may still hold null.
         foreach ($requiredKeys as $key) {
             if ( ! array_key_exists($key, $data)) {
                 throw new FailedRequestException($failureMessage, $response->status());
@@ -232,7 +247,7 @@ class AuthService implements AuthServiceInterface
             ]);
 
         if ( ! $response->successful()) {
-            throw new FailedRequestException('Sending the onboarding OTP failed.', $response->status());
+            throw $this->failedRequest($response, 'Sending the onboarding OTP failed.');
         }
     }
 
@@ -251,7 +266,7 @@ class AuthService implements AuthServiceInterface
             ]);
 
         if ( ! $response->successful()) {
-            throw new FailedRequestException('Onboarding OTP verification failed.', $response->status());
+            throw $this->failedRequest($response, 'Onboarding OTP verification failed.');
         }
 
         return $this->jsonOrFail($response, 'Onboarding OTP verification returned an invalid response body.', ['verification_token']);
@@ -273,7 +288,7 @@ class AuthService implements AuthServiceInterface
             ]);
 
         if ( ! $response->successful()) {
-            throw new FailedRequestException('Attaching the onboarding admin failed.', $response->status());
+            throw $this->failedRequest($response, 'Attaching the onboarding admin failed.');
         }
 
         return $this->jsonOrFail($response, 'Attaching the onboarding admin returned an invalid response body.', ['token', 'expires_at']);
@@ -293,14 +308,7 @@ class AuthService implements AuthServiceInterface
             ]);
 
         if ( ! $response->successful()) {
-            // A wrong service secret and an invalid/expired token both answer 401 with no other
-            // distinguishing signal upstream (both ShouldntReport in api-auth) — carrying the
-            // server's own message is the only way a caller (or Sentry, via
-            // OnboardingUpstreamException's message) can tell them apart.
-            $serverMessage = $response->json('message');
-            $message = 'Onboarding token validation failed' . (is_string($serverMessage) && '' !== $serverMessage ? ": {$serverMessage}" : '.');
-
-            throw new FailedRequestException($message, $response->status());
+            throw $this->failedRequest($response, 'Onboarding token validation failed.');
         }
 
         return $this->jsonOrFail($response, 'Onboarding token validation returned an invalid response body.', ['company_id', 'ability']);

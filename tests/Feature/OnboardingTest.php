@@ -87,7 +87,9 @@ test('it throws a failed request exception carrying the http status on a wrong s
         $this->authService->sendOnboardingOtp('hr@betrieb.example');
         $this->fail('Expected a FailedRequestException.');
     } catch (FailedRequestException $e) {
-        expect($e->getCode())->toBe(401);
+        expect($e->getCode())->toBe(401)
+            ->and($e->getMessage())->toBe('Sending the onboarding OTP failed.')
+            ->and($e->getServerMessage())->toBe('Invalid service secret');
     }
 });
 
@@ -124,7 +126,7 @@ test('it throws a failed request exception carrying the http status on a wrong o
     ]);
 
     try {
-        $this->authService->verifyOnboardingOtp('hr@betrieb.example', '000000');
+        $this->authService->verifyOnboardingOtp('hr@betrieb.example', '00000');
         $this->fail('Expected a FailedRequestException.');
     } catch (FailedRequestException $e) {
         expect($e->getCode())->toBe(422);
@@ -205,6 +207,28 @@ test('it throws a failed request exception when a 200 attach-admin response is v
         ->toThrow(FailedRequestException::class);
 });
 
+test('it throws a failed request exception when a 200 attach-admin response is valid JSON but lacks expires_at entirely', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/attach-admin' => Http::response(['token' => 'onboarding-sanctum-token'], 200),
+    ]);
+
+    expect(fn () => $this->authService->attachOnboardingAdmin(42, 'hr@betrieb.example', 'signed-token'))
+        ->toThrow(FailedRequestException::class);
+});
+
+test('it accepts a null expires_at for attach-admin, since the key is required but its value is not', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/attach-admin' => Http::response([
+            'token' => 'onboarding-sanctum-token',
+            'expires_at' => null,
+        ], 200),
+    ]);
+
+    $result = $this->authService->attachOnboardingAdmin(42, 'hr@betrieb.example', 'signed-token');
+
+    expect($result)->toBe(['token' => 'onboarding-sanctum-token', 'expires_at' => null]);
+});
+
 // validateOnboardingToken
 
 test('it validates the onboarding token and returns company id and ability', function () {
@@ -235,11 +259,12 @@ test('it throws a failed request exception carrying the http status on an invali
         $this->fail('Expected a FailedRequestException.');
     } catch (FailedRequestException $e) {
         expect($e->getCode())->toBe(401)
-            ->and($e->getMessage())->toContain('Invalid token');
+            ->and($e->getMessage())->toBe('Onboarding token validation failed.')
+            ->and($e->getServerMessage())->toBe('Invalid token');
     }
 });
 
-test('it carries a distinct server message for a wrong service secret, not the same 401 text as an invalid token', function () {
+test('it carries a distinct server message for a wrong service secret, not the same text as an invalid token, without exposing either in the renderable message', function () {
     Http::fake([
         config('api-auth.url') . '/onboarding/validate-token' => Http::response(['message' => 'Invalid service secret'], 401),
     ]);
@@ -249,11 +274,12 @@ test('it carries a distinct server message for a wrong service secret, not the s
         $this->fail('Expected a FailedRequestException.');
     } catch (FailedRequestException $e) {
         expect($e->getCode())->toBe(401)
-            ->and($e->getMessage())->toContain('Invalid service secret');
+            ->and($e->getMessage())->toBe('Onboarding token validation failed.')
+            ->and($e->getServerMessage())->toBe('Invalid service secret');
     }
 });
 
-test('it falls back to a generic message when the 401 body carries none', function () {
+test('it falls back to no server message when the 401 body carries none', function () {
     Http::fake([
         config('api-auth.url') . '/onboarding/validate-token' => Http::response(null, 401),
     ]);
@@ -263,7 +289,8 @@ test('it falls back to a generic message when the 401 body carries none', functi
         $this->fail('Expected a FailedRequestException.');
     } catch (FailedRequestException $e) {
         expect($e->getCode())->toBe(401)
-            ->and($e->getMessage())->toBe('Onboarding token validation failed.');
+            ->and($e->getMessage())->toBe('Onboarding token validation failed.')
+            ->and($e->getServerMessage())->toBeNull();
     }
 });
 
@@ -279,6 +306,15 @@ test('it throws a failed request exception instead of a type error on an empty v
 test('it throws a failed request exception when a 200 validate-token response is valid JSON but lacks the ability', function () {
     Http::fake([
         config('api-auth.url') . '/onboarding/validate-token' => Http::response(['company_id' => 42], 200),
+    ]);
+
+    expect(fn () => $this->authService->validateOnboardingToken('onboarding-sanctum-token'))
+        ->toThrow(FailedRequestException::class);
+});
+
+test('it throws a failed request exception when a 200 validate-token response is valid JSON but lacks company_id', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/validate-token' => Http::response(['ability' => 'onboarding'], 200),
     ]);
 
     expect(fn () => $this->authService->validateOnboardingToken('onboarding-sanctum-token'))
