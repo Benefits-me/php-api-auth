@@ -35,6 +35,18 @@ test('it throws a service secret missing exception instead of sending an empty h
     Http::assertNothingSent();
 });
 
+test('it does not follow a redirect and never forwards the service secret', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/otp' => Http::response(null, 302, ['Location' => 'https://evil.example/x']),
+        'https://evil.example/*' => Http::response(null, 200),
+    ]);
+
+    expect(fn () => $this->authService->sendOnboardingOtp('hr@betrieb.example'))
+        ->toThrow(FailedRequestException::class);
+
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'evil.example'));
+});
+
 // sendOnboardingOtp
 
 test('it sends the onboarding OTP and sends the service secret header', function () {
@@ -43,9 +55,7 @@ test('it sends the onboarding OTP and sends the service secret header', function
         $apiUrl . '/onboarding/otp' => Http::response(null, 200),
     ]);
 
-    $result = $this->authService->sendOnboardingOtp('hr@betrieb.example');
-
-    expect($result)->toBeTrue();
+    $this->authService->sendOnboardingOtp('hr@betrieb.example');
 
     Http::assertSent(function ($request) use ($apiUrl) {
         return $request->url() === $apiUrl . '/onboarding/otp'
@@ -68,16 +78,16 @@ test('it throws a failed request exception carrying the http status on 429 throt
     }
 });
 
-test('it throws a failed request exception carrying the http status on 403 public provider', function () {
+test('it throws a failed request exception carrying the http status on a wrong service secret', function () {
     Http::fake([
-        config('api-auth.url') . '/onboarding/otp' => Http::response(['message' => 'Public provider'], 403),
+        config('api-auth.url') . '/onboarding/otp' => Http::response(['message' => 'Invalid service secret'], 401),
     ]);
 
     try {
-        $this->authService->sendOnboardingOtp('hr@gmail.com');
+        $this->authService->sendOnboardingOtp('hr@betrieb.example');
         $this->fail('Expected a FailedRequestException.');
     } catch (FailedRequestException $e) {
-        expect($e->getCode())->toBe(403);
+        expect($e->getCode())->toBe(401);
     }
 });
 
@@ -96,7 +106,7 @@ test('it verifies the onboarding OTP and returns the verification token', functi
         $apiUrl . '/onboarding/verify' => Http::response(['verification_token' => 'signed-token'], 200),
     ]);
 
-    $result = $this->authService->verifyOnboardingOtp('hr@betrieb.example', '123456');
+    $result = $this->authService->verifyOnboardingOtp('hr@betrieb.example', '12345');
 
     expect($result)->toBe(['verification_token' => 'signed-token']);
 
@@ -104,7 +114,7 @@ test('it verifies the onboarding OTP and returns the verification token', functi
         return $request->url() === $apiUrl . '/onboarding/verify'
             && $request->hasHeader('X-Service-Secret', 'top-secret')
             && $request['email'] === 'hr@betrieb.example'
-            && $request['otp'] === '123456';
+            && $request['otp'] === '12345';
     });
 });
 
@@ -126,7 +136,16 @@ test('it throws a failed request exception instead of a type error on an empty v
         config('api-auth.url') . '/onboarding/verify' => Http::response(null, 200),
     ]);
 
-    expect(fn () => $this->authService->verifyOnboardingOtp('hr@betrieb.example', '123456'))
+    expect(fn () => $this->authService->verifyOnboardingOtp('hr@betrieb.example', '12345'))
+        ->toThrow(FailedRequestException::class);
+});
+
+test('it throws a failed request exception when a 200 verify response is valid JSON but lacks the verification token', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/verify' => Http::response(['message' => 'ok'], 200),
+    ]);
+
+    expect(fn () => $this->authService->verifyOnboardingOtp('hr@betrieb.example', '12345'))
         ->toThrow(FailedRequestException::class);
 });
 
@@ -177,6 +196,15 @@ test('it throws a failed request exception instead of a type error on an empty a
         ->toThrow(FailedRequestException::class);
 });
 
+test('it throws a failed request exception when a 200 attach-admin response is valid JSON but lacks the token', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/attach-admin' => Http::response(['expires_at' => null], 200),
+    ]);
+
+    expect(fn () => $this->authService->attachOnboardingAdmin(42, 'hr@betrieb.example', 'signed-token'))
+        ->toThrow(FailedRequestException::class);
+});
+
 // validateOnboardingToken
 
 test('it validates the onboarding token and returns company id and ability', function () {
@@ -213,6 +241,15 @@ test('it throws a failed request exception carrying the http status on an invali
 test('it throws a failed request exception instead of a type error on an empty validate-token response body', function () {
     Http::fake([
         config('api-auth.url') . '/onboarding/validate-token' => Http::response(null, 200),
+    ]);
+
+    expect(fn () => $this->authService->validateOnboardingToken('onboarding-sanctum-token'))
+        ->toThrow(FailedRequestException::class);
+});
+
+test('it throws a failed request exception when a 200 validate-token response is valid JSON but lacks the ability', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/validate-token' => Http::response(['company_id' => 42], 200),
     ]);
 
     expect(fn () => $this->authService->validateOnboardingToken('onboarding-sanctum-token'))

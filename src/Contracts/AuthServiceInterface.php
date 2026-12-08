@@ -63,7 +63,7 @@ interface AuthServiceInterface
      * @throws ServiceSecretMissingException
      * @throws ConnectionException
      */
-    public function sendOnboardingOtp(string $email): bool;
+    public function sendOnboardingOtp(string $email): void;
 
     /**
      * @return array{verification_token: string}

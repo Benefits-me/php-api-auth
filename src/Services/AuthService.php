@@ -55,9 +55,9 @@ class AuthService implements AuthServiceInterface
         ])->withoutRedirecting();
     }
 
+    // $requiredKeys are checked by presence only — a required key may still hold null.
     /**
-     * @param list<string> $requiredKeys keys the caller's return type promises exist, checked by
-     *                                   presence only (a required key may still hold null)
+     * @param list<string> $requiredKeys
      * @return array<string, mixed>
      * @throws FailedRequestException
      */
@@ -224,7 +224,7 @@ class AuthService implements AuthServiceInterface
      * @throws ServiceSecretMissingException
      * @throws ConnectionException
      */
-    public function sendOnboardingOtp(string $email): bool
+    public function sendOnboardingOtp(string $email): void
     {
         $response = $this->serviceSecretHttpClient()
             ->post($this->url('/onboarding/otp'), [
@@ -234,8 +234,6 @@ class AuthService implements AuthServiceInterface
         if ( ! $response->successful()) {
             throw new FailedRequestException('Sending the onboarding OTP failed.', $response->status());
         }
-
-        return true;
     }
 
     /**
