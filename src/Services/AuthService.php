@@ -48,21 +48,31 @@ class AuthService implements AuthServiceInterface
             throw new ServiceSecretMissingException();
         }
 
+        // A redirected request would still carry this header to wherever the redirect points —
+        // Guzzle only strips Authorization/Cookie on a host change, never custom headers.
         return $this->httpClient(headers: [
             'X-Service-Secret' => $this->serviceSecret,
-        ]);
+        ])->withoutRedirecting();
     }
 
     /**
+     * @param list<string> $requiredKeys keys the caller's return type promises exist, checked by
+     *                                   presence only (a required key may still hold null)
      * @return array<string, mixed>
      * @throws FailedRequestException
      */
-    private function jsonOrFail(Response $response, string $failureMessage): array
+    private function jsonOrFail(Response $response, string $failureMessage, array $requiredKeys = []): array
     {
         $data = $response->json();
 
         if ( ! is_array($data)) {
             throw new FailedRequestException($failureMessage, $response->status());
+        }
+
+        foreach ($requiredKeys as $key) {
+            if ( ! array_key_exists($key, $data)) {
+                throw new FailedRequestException($failureMessage, $response->status());
+            }
         }
 
         return $data;
@@ -246,7 +256,7 @@ class AuthService implements AuthServiceInterface
             throw new FailedRequestException('Onboarding OTP verification failed.', $response->status());
         }
 
-        return $this->jsonOrFail($response, 'Onboarding OTP verification returned an invalid response body.');
+        return $this->jsonOrFail($response, 'Onboarding OTP verification returned an invalid response body.', ['verification_token']);
     }
 
     /**
@@ -268,7 +278,7 @@ class AuthService implements AuthServiceInterface
             throw new FailedRequestException('Attaching the onboarding admin failed.', $response->status());
         }
 
-        return $this->jsonOrFail($response, 'Attaching the onboarding admin returned an invalid response body.');
+        return $this->jsonOrFail($response, 'Attaching the onboarding admin returned an invalid response body.', ['token', 'expires_at']);
     }
 
     /**
@@ -288,6 +298,6 @@ class AuthService implements AuthServiceInterface
             throw new FailedRequestException('Onboarding token validation failed.', $response->status());
         }
 
-        return $this->jsonOrFail($response, 'Onboarding token validation returned an invalid response body.');
+        return $this->jsonOrFail($response, 'Onboarding token validation returned an invalid response body.', ['company_id', 'ability']);
     }
 }
