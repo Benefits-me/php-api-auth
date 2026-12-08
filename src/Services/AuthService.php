@@ -293,7 +293,14 @@ class AuthService implements AuthServiceInterface
             ]);
 
         if ( ! $response->successful()) {
-            throw new FailedRequestException('Onboarding token validation failed.', $response->status());
+            // A wrong service secret and an invalid/expired token both answer 401 with no other
+            // distinguishing signal upstream (both ShouldntReport in api-auth) — carrying the
+            // server's own message is the only way a caller (or Sentry, via
+            // OnboardingUpstreamException's message) can tell them apart.
+            $serverMessage = $response->json('message');
+            $message = 'Onboarding token validation failed' . (is_string($serverMessage) && '' !== $serverMessage ? ": {$serverMessage}" : '.');
+
+            throw new FailedRequestException($message, $response->status());
         }
 
         return $this->jsonOrFail($response, 'Onboarding token validation returned an invalid response body.', ['company_id', 'ability']);

@@ -234,7 +234,36 @@ test('it throws a failed request exception carrying the http status on an invali
         $this->authService->validateOnboardingToken('expired-or-wrong');
         $this->fail('Expected a FailedRequestException.');
     } catch (FailedRequestException $e) {
-        expect($e->getCode())->toBe(401);
+        expect($e->getCode())->toBe(401)
+            ->and($e->getMessage())->toContain('Invalid token');
+    }
+});
+
+test('it carries a distinct server message for a wrong service secret, not the same 401 text as an invalid token', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/validate-token' => Http::response(['message' => 'Invalid service secret'], 401),
+    ]);
+
+    try {
+        $this->authService->validateOnboardingToken('onboarding-sanctum-token');
+        $this->fail('Expected a FailedRequestException.');
+    } catch (FailedRequestException $e) {
+        expect($e->getCode())->toBe(401)
+            ->and($e->getMessage())->toContain('Invalid service secret');
+    }
+});
+
+test('it falls back to a generic message when the 401 body carries none', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/validate-token' => Http::response(null, 401),
+    ]);
+
+    try {
+        $this->authService->validateOnboardingToken('expired-or-wrong');
+        $this->fail('Expected a FailedRequestException.');
+    } catch (FailedRequestException $e) {
+        expect($e->getCode())->toBe(401)
+            ->and($e->getMessage())->toBe('Onboarding token validation failed.');
     }
 });
 
