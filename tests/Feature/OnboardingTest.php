@@ -312,6 +312,19 @@ test('it falls back to no server message when the 401 body carries none', functi
     }
 });
 
+test('it falls back to no server message when the 401 body carries an empty one', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/validate-token' => Http::response(['message' => ''], 401),
+    ]);
+
+    try {
+        $this->authService->validateOnboardingToken('expired-or-wrong');
+        $this->fail('Expected a FailedRequestException.');
+    } catch (FailedRequestException $e) {
+        expect($e->getServerMessage())->toBeNull();
+    }
+});
+
 test('it throws a failed request exception instead of a type error on an empty validate-token response body', function () {
     Http::fake([
         config('api-auth.url') . '/onboarding/validate-token' => Http::response(null, 200),

@@ -9,8 +9,7 @@ use Throwable;
 
 class FailedRequestException extends Exception
 {
-    // getServerMessage() exists so the detail never has to go through $message, which a caller's
-    // exception handler renders back to its own (often unauthenticated) end user.
+    // $serverMessage never goes through $message, which gets rendered back to an end user.
     public function __construct(
         string $message = '',
         int $code = 0,

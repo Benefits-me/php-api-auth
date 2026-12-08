@@ -67,6 +67,8 @@ class AuthService implements AuthServiceInterface
         );
     }
 
+    // The exception carries $response->status() even when that status is 2xx (a malformed success
+    // body) — callers that map this code to an HTTP response must filter to real 4xx/5xx values.
     /**
      * @param list<string> $requiredKeys
      * @param list<string> $nullableKeys
