@@ -231,9 +231,13 @@ test('it attaches the onboarding admin and returns the onboarding token', functi
     });
 });
 
-test('it throws a failed request exception carrying the http status when the company already has an admin', function () {
+test('it throws a failed request exception carrying the http status when the company is not in an onboarding state', function () {
+    // An existing admin is reentry (200, a reissued token), not an error — see api-auth#171's
+    // OnboardingController OpenAPI docs and OnboardingService::attachAdmin()'s own docblock. The
+    // 409 case this SDK method must still surface as a failure is the company no longer accepting
+    // onboarding attempts at all.
     Http::fake([
-        config('api-auth.url') . '/onboarding/attach-admin' => Http::response(['message' => 'Admin already attached'], 409),
+        config('api-auth.url') . '/onboarding/attach-admin' => Http::response(['message' => 'Company is not in an onboarding state'], 409),
     ]);
 
     try {
