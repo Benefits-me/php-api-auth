@@ -72,10 +72,12 @@ class AuthService implements AuthServiceInterface
 
     /**
      * @param list<string> $requiredKeys
+     * @param list<string> $nullableKeys subset of $requiredKeys allowed to be present but null —
+     *                                   every other required key must be both present and non-null
      * @return array<string, mixed>
      * @throws FailedRequestException
      */
-    private function jsonOrFail(Response $response, string $failureMessage, array $requiredKeys = []): array
+    private function jsonOrFail(Response $response, string $failureMessage, array $requiredKeys = [], array $nullableKeys = []): array
     {
         $data = $response->json();
 
@@ -83,9 +85,12 @@ class AuthService implements AuthServiceInterface
             throw new FailedRequestException($failureMessage, $response->status());
         }
 
-        // Checked by presence only — a required key may still hold null.
         foreach ($requiredKeys as $key) {
             if ( ! array_key_exists($key, $data)) {
+                throw new FailedRequestException($failureMessage, $response->status());
+            }
+
+            if (null === $data[$key] && ! in_array($key, $nullableKeys, true)) {
                 throw new FailedRequestException($failureMessage, $response->status());
             }
         }
@@ -291,7 +296,7 @@ class AuthService implements AuthServiceInterface
             throw $this->failedRequest($response, 'Attaching the onboarding admin failed.');
         }
 
-        return $this->jsonOrFail($response, 'Attaching the onboarding admin returned an invalid response body.', ['token', 'expires_at']);
+        return $this->jsonOrFail($response, 'Attaching the onboarding admin returned an invalid response body.', ['token', 'expires_at'], nullableKeys: ['expires_at']);
     }
 
     /**
