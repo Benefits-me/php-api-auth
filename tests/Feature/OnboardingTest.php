@@ -51,6 +51,21 @@ test('it throws a service secret missing exception for an empty string secret, n
     Http::assertNothingSent();
 });
 
+test('it accepts the literal string "0" as a valid service secret', function () {
+    // empty('0') is true in PHP, which would wrongly reject this — the guard must use an
+    // explicit null/empty-string check instead, matching the server-side middleware's own check.
+    Config::set('api-auth.service_secret', '0');
+    $this->authService = new AuthService($this->tokenProviderMock);
+
+    Http::fake([
+        config('api-auth.url') . '/onboarding/otp' => Http::response(null, 200),
+    ]);
+
+    $this->authService->sendOnboardingOtp('hr@betrieb.example');
+
+    Http::assertSent(fn ($request) => $request->hasHeader('X-Service-Secret', '0'));
+});
+
 test('it does not follow a redirect and never forwards the service secret', function () {
     Http::fake([
         config('api-auth.url') . '/onboarding/otp' => Http::response(null, 302, ['Location' => 'https://evil.example/x']),
@@ -265,6 +280,15 @@ test('it throws a failed request exception when a 200 attach-admin response has 
         ->toThrow(FailedRequestException::class);
 });
 
+test('it throws a failed request exception when a 200 attach-admin response has a non-string token', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/attach-admin' => Http::response(['token' => 99, 'expires_at' => null], 200),
+    ]);
+
+    expect(fn () => $this->authService->attachOnboardingAdmin(42, 'hr@betrieb.example', 'signed-token'))
+        ->toThrow(FailedRequestException::class);
+});
+
 test('it throws a failed request exception when a 200 attach-admin response has a bare ISO string instead of the expires_at object', function () {
     // The realistic server-side mistake: the DatetimeResource wrapper swapped for a raw
     // ->toIso8601String() cast, which is valid JSON and non-null but the wrong shape.
@@ -409,6 +433,15 @@ test('it throws a failed request exception when a 200 validate-token response ha
 test('it throws a failed request exception when a 200 validate-token response has company_id as a string', function () {
     Http::fake([
         config('api-auth.url') . '/onboarding/validate-token' => Http::response(['company_id' => '42', 'ability' => 'onboarding'], 200),
+    ]);
+
+    expect(fn () => $this->authService->validateOnboardingToken('onboarding-sanctum-token'))
+        ->toThrow(FailedRequestException::class);
+});
+
+test('it throws a failed request exception when a 200 validate-token response has a non-string ability', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/validate-token' => Http::response(['company_id' => 42, 'ability' => 123], 200),
     ]);
 
     expect(fn () => $this->authService->validateOnboardingToken('onboarding-sanctum-token'))
