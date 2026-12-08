@@ -44,7 +44,9 @@ class AuthService implements AuthServiceInterface
      */
     private function serviceSecretHttpClient(): PendingRequest
     {
-        if (empty($this->serviceSecret)) {
+        // Matches the server-side guard's own form (OnboardingServiceSecretMiddleware) exactly —
+        // empty() would also reject the literal string "0" as a valid secret.
+        if (null === $this->serviceSecret || '' === $this->serviceSecret) {
             throw new ServiceSecretMissingException();
         }
 
