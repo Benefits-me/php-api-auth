@@ -55,10 +55,7 @@ class AuthService implements AuthServiceInterface
         ])->withoutRedirecting();
     }
 
-    // A wrong service secret and an invalid/expired token or OTP both answer 401/422 with no other
-    // distinguishing signal upstream (both ShouldntReport in api-auth) — carrying the server's own
-    // message lets a caller tell them apart for logging/Sentry, without exposing it to whoever
-    // triggered the request (see FailedRequestException::getServerMessage()).
+    // See FailedRequestException::getServerMessage() for why the server's own message never goes into $message.
     private function failedRequest(Response $response, string $message): FailedRequestException
     {
         $serverMessage = $response->json('message');
@@ -72,8 +69,7 @@ class AuthService implements AuthServiceInterface
 
     /**
      * @param list<string> $requiredKeys
-     * @param list<string> $nullableKeys subset of $requiredKeys allowed to be present but null —
-     *                                   every other required key must be both present and non-null
+     * @param list<string> $nullableKeys
      * @return array<string, mixed>
      * @throws FailedRequestException
      */

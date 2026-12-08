@@ -9,20 +9,18 @@ use Throwable;
 
 class FailedRequestException extends Exception
 {
-    // Never interpolated into $message: that string is what a caller's exception handler renders
-    // back to its own (often unauthenticated) end user, and the upstream body can carry internal
-    // detail — e.g. "which secret header failed" — that must stay out of a public response.
-    // Available via getServerMessage() for a caller that wants it for logging/Sentry context only.
+    // getServerMessage() exists so the detail never has to go through $message, which a caller's
+    // exception handler renders back to its own (often unauthenticated) end user.
     public function __construct(
         string $message = '',
         int $code = 0,
-        ?Throwable $previous = null,
-        private readonly ?string $serverMessage = null,
+        Throwable|null $previous = null,
+        private readonly string|null $serverMessage = null,
     ) {
         parent::__construct($message, $code, $previous);
     }
 
-    public function getServerMessage(): ?string
+    public function getServerMessage(): string|null
     {
         return $this->serverMessage;
     }

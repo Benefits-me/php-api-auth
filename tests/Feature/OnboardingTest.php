@@ -339,9 +339,18 @@ test('it throws a failed request exception when a 200 validate-token response is
         ->toThrow(FailedRequestException::class);
 });
 
-test('it throws a failed request exception when a 200 validate-token response has a null company_id or ability, since neither key is nullable', function () {
+test('it throws a failed request exception when a 200 validate-token response has a null company_id, since that key is not nullable', function () {
     Http::fake([
-        config('api-auth.url') . '/onboarding/validate-token' => Http::response(['company_id' => null, 'ability' => null], 200),
+        config('api-auth.url') . '/onboarding/validate-token' => Http::response(['company_id' => null, 'ability' => 'onboarding'], 200),
+    ]);
+
+    expect(fn () => $this->authService->validateOnboardingToken('onboarding-sanctum-token'))
+        ->toThrow(FailedRequestException::class);
+});
+
+test('it throws a failed request exception when a 200 validate-token response has a null ability, since that key is not nullable', function () {
+    Http::fake([
+        config('api-auth.url') . '/onboarding/validate-token' => Http::response(['company_id' => 42, 'ability' => null], 200),
     ]);
 
     expect(fn () => $this->authService->validateOnboardingToken('onboarding-sanctum-token'))
