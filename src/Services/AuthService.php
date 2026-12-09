@@ -8,8 +8,10 @@ use BenefitsMe\ApiAuth\Contracts\AuthServiceInterface;
 use BenefitsMe\ApiAuth\Contracts\TokenProviderInterface;
 use BenefitsMe\ApiAuth\Enums\LoginWith;
 use BenefitsMe\ApiAuth\Exceptions\FailedRequestException;
+use BenefitsMe\ApiAuth\Exceptions\ServiceSecretMissingException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 class AuthService implements AuthServiceInterface
@@ -18,12 +20,15 @@ class AuthService implements AuthServiceInterface
 
     protected string $apiVersion;
 
+    protected string|null $serviceSecret;
+
     public function __construct(
         private readonly TokenProviderInterface $tokenProvider
     )
     {
         $this->apiBaseUrl = config('api-auth.url');
         $this->apiVersion = config('api-auth.version');
+        $this->serviceSecret = config('api-auth.service_secret');
     }
 
     private function buildHeader(array $headers = []): array
@@ -32,6 +37,77 @@ class AuthService implements AuthServiceInterface
             'Accept' => 'application/json',
             'X-API-Version' => $this->apiVersion,
         ], $headers);
+    }
+
+    /**
+     * @throws ServiceSecretMissingException
+     */
+    private function serviceSecretHttpClient(): PendingRequest
+    {
+        // Matches OnboardingServiceSecretMiddleware's own guard — empty() would also reject "0".
+        if (null === $this->serviceSecret || '' === $this->serviceSecret) {
+            throw new ServiceSecretMissingException();
+        }
+
+        // Guzzle only strips Authorization/Cookie on a redirect, never custom headers like this one.
+        return $this->httpClient(headers: [
+            'X-Service-Secret' => $this->serviceSecret,
+        ])->withoutRedirecting();
+    }
+
+    // See FailedRequestException::getServerMessage() for why the server's own message never goes into $message.
+    private function failedRequest(Response $response, string $message): FailedRequestException
+    {
+        $serverMessage = $response->json('message');
+
+        return new FailedRequestException(
+            $message,
+            $response->status(),
+            serverMessage: is_string($serverMessage) && '' !== $serverMessage ? $serverMessage : null,
+        );
+    }
+
+    // The exception's code is $response->status() even on a 2xx (a malformed success body) —
+    // callers mapping this to an HTTP response must filter to real 4xx/5xx values themselves.
+    /**
+     * @param list<string> $nullableKeys
+     * @param array<string, 'string'|'int'|'array'> $typeMap
+     * @return array<string, mixed>
+     * @throws FailedRequestException
+     */
+    private function jsonOrFail(Response $response, string $failureMessage, array $nullableKeys = [], array $typeMap = []): array
+    {
+        $data = $response->json();
+
+        if ( ! is_array($data)) {
+            throw new FailedRequestException($failureMessage, $response->status());
+        }
+
+        foreach ($typeMap as $key => $expectedType) {
+            if ( ! array_key_exists($key, $data)) {
+                throw new FailedRequestException($failureMessage, $response->status());
+            }
+
+            if (null === $data[$key]) {
+                if ( ! in_array($key, $nullableKeys, true)) {
+                    throw new FailedRequestException($failureMessage, $response->status());
+                }
+
+                continue;
+            }
+
+            $matchesType = match ($expectedType) {
+                'string' => is_string($data[$key]),
+                'int' => is_int($data[$key]),
+                'array' => is_array($data[$key]),
+            };
+
+            if ( ! $matchesType) {
+                throw new FailedRequestException($failureMessage, $response->status());
+            }
+        }
+
+        return $data;
     }
 
     private function httpClient(
@@ -173,5 +249,85 @@ class AuthService implements AuthServiceInterface
         }
 
         return $data;
+    }
+
+    /**
+     * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
+     * @throws ConnectionException
+     */
+    public function sendOnboardingOtp(string $email): void
+    {
+        $response = $this->serviceSecretHttpClient()
+            ->post($this->url('/onboarding/otp'), [
+                'email' => $email,
+            ]);
+
+        if ( ! $response->successful()) {
+            throw $this->failedRequest($response, 'Sending the onboarding OTP failed.');
+        }
+    }
+
+    /**
+     * @return array{verification_token: string}
+     * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
+     * @throws ConnectionException
+     */
+    public function verifyOnboardingOtp(string $email, string $otp): array
+    {
+        $response = $this->serviceSecretHttpClient()
+            ->post($this->url('/onboarding/verify'), [
+                'email' => $email,
+                'otp' => $otp,
+            ]);
+
+        if ( ! $response->successful()) {
+            throw $this->failedRequest($response, 'Onboarding OTP verification failed.');
+        }
+
+        return $this->jsonOrFail($response, 'Onboarding OTP verification returned an invalid response body.', typeMap: ['verification_token' => 'string']);
+    }
+
+    /**
+     * @return array{token: string, expires_at: array|null}
+     * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
+     * @throws ConnectionException
+     */
+    public function attachOnboardingAdmin(int $companyId, string $contactEmail, string $verificationToken): array
+    {
+        $response = $this->serviceSecretHttpClient()
+            ->post($this->url('/onboarding/attach-admin'), [
+                'company_id' => $companyId,
+                'contact_email' => $contactEmail,
+                'verification_token' => $verificationToken,
+            ]);
+
+        if ( ! $response->successful()) {
+            throw $this->failedRequest($response, 'Attaching the onboarding admin failed.');
+        }
+
+        return $this->jsonOrFail($response, 'Attaching the onboarding admin returned an invalid response body.', nullableKeys: ['expires_at'], typeMap: ['token' => 'string', 'expires_at' => 'array']);
+    }
+
+    /**
+     * @return array{company_id: int, ability: string}
+     * @throws FailedRequestException
+     * @throws ServiceSecretMissingException
+     * @throws ConnectionException
+     */
+    public function validateOnboardingToken(string $token): array
+    {
+        $response = $this->serviceSecretHttpClient()
+            ->post($this->url('/onboarding/validate-token'), [
+                'token' => $token,
+            ]);
+
+        if ( ! $response->successful()) {
+            throw $this->failedRequest($response, 'Onboarding token validation failed.');
+        }
+
+        return $this->jsonOrFail($response, 'Onboarding token validation returned an invalid response body.', typeMap: ['company_id' => 'int', 'ability' => 'string']);
     }
 }
