@@ -44,14 +44,12 @@ class AuthService implements AuthServiceInterface
      */
     private function serviceSecretHttpClient(): PendingRequest
     {
-        // Matches the server-side guard's own form (OnboardingServiceSecretMiddleware) exactly —
-        // empty() would also reject the literal string "0" as a valid secret.
+        // Matches OnboardingServiceSecretMiddleware's own guard — empty() would also reject "0".
         if (null === $this->serviceSecret || '' === $this->serviceSecret) {
             throw new ServiceSecretMissingException();
         }
 
-        // A redirected request would still carry this header to wherever the redirect points —
-        // Guzzle only strips Authorization/Cookie on a host change, never custom headers.
+        // Guzzle only strips Authorization/Cookie on a redirect, never custom headers like this one.
         return $this->httpClient(headers: [
             'X-Service-Secret' => $this->serviceSecret,
         ])->withoutRedirecting();
@@ -69,16 +67,15 @@ class AuthService implements AuthServiceInterface
         );
     }
 
-    // The exception carries $response->status() even when that status is 2xx (a malformed success
-    // body) — callers that map this code to an HTTP response must filter to real 4xx/5xx values.
+    // The exception's code is $response->status() even on a 2xx (a malformed success body) —
+    // callers mapping this to an HTTP response must filter to real 4xx/5xx values themselves.
     /**
-     * @param list<string> $requiredKeys
      * @param list<string> $nullableKeys
-     * @param array<string, 'string'|'int'|'array'> $typeMap only checked for a present, non-null value
+     * @param array<string, 'string'|'int'|'array'> $typeMap
      * @return array<string, mixed>
      * @throws FailedRequestException
      */
-    private function jsonOrFail(Response $response, string $failureMessage, array $requiredKeys = [], array $nullableKeys = [], array $typeMap = []): array
+    private function jsonOrFail(Response $response, string $failureMessage, array $nullableKeys = [], array $typeMap = []): array
     {
         $data = $response->json();
 
@@ -86,7 +83,7 @@ class AuthService implements AuthServiceInterface
             throw new FailedRequestException($failureMessage, $response->status());
         }
 
-        foreach ($requiredKeys as $key) {
+        foreach ($typeMap as $key => $expectedType) {
             if ( ! array_key_exists($key, $data)) {
                 throw new FailedRequestException($failureMessage, $response->status());
             }
@@ -99,12 +96,10 @@ class AuthService implements AuthServiceInterface
                 continue;
             }
 
-            $expectedType = $typeMap[$key] ?? null;
             $matchesType = match ($expectedType) {
                 'string' => is_string($data[$key]),
                 'int' => is_int($data[$key]),
                 'array' => is_array($data[$key]),
-                default => true,
             };
 
             if ( ! $matchesType) {
@@ -291,7 +286,7 @@ class AuthService implements AuthServiceInterface
             throw $this->failedRequest($response, 'Onboarding OTP verification failed.');
         }
 
-        return $this->jsonOrFail($response, 'Onboarding OTP verification returned an invalid response body.', ['verification_token'], typeMap: ['verification_token' => 'string']);
+        return $this->jsonOrFail($response, 'Onboarding OTP verification returned an invalid response body.', typeMap: ['verification_token' => 'string']);
     }
 
     /**
@@ -313,7 +308,7 @@ class AuthService implements AuthServiceInterface
             throw $this->failedRequest($response, 'Attaching the onboarding admin failed.');
         }
 
-        return $this->jsonOrFail($response, 'Attaching the onboarding admin returned an invalid response body.', ['token', 'expires_at'], nullableKeys: ['expires_at'], typeMap: ['token' => 'string', 'expires_at' => 'array']);
+        return $this->jsonOrFail($response, 'Attaching the onboarding admin returned an invalid response body.', nullableKeys: ['expires_at'], typeMap: ['token' => 'string', 'expires_at' => 'array']);
     }
 
     /**
@@ -333,6 +328,6 @@ class AuthService implements AuthServiceInterface
             throw $this->failedRequest($response, 'Onboarding token validation failed.');
         }
 
-        return $this->jsonOrFail($response, 'Onboarding token validation returned an invalid response body.', ['company_id', 'ability'], typeMap: ['company_id' => 'int', 'ability' => 'string']);
+        return $this->jsonOrFail($response, 'Onboarding token validation returned an invalid response body.', typeMap: ['company_id' => 'int', 'ability' => 'string']);
     }
 }

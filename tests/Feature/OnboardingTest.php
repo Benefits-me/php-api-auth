@@ -398,6 +398,22 @@ test('it falls back to no server message when the 401 body carries an empty one'
     }
 });
 
+test('it falls back to no server message when the body carries a non-string one', function () {
+    // Without the is_string() guard, this array would reach FailedRequestException's
+    // string|null $serverMessage parameter and, under strict_types, a TypeError would replace
+    // the intended FailedRequestException — a worse failure than just losing the message.
+    Http::fake([
+        config('api-auth.url') . '/onboarding/validate-token' => Http::response(['message' => ['a' => 1]], 422),
+    ]);
+
+    try {
+        $this->authService->validateOnboardingToken('expired-or-wrong');
+        $this->fail('Expected a FailedRequestException.');
+    } catch (FailedRequestException $e) {
+        expect($e->getServerMessage())->toBeNull();
+    }
+});
+
 test('it throws a failed request exception instead of a type error on an empty validate-token response body', function () {
     Http::fake([
         config('api-auth.url') . '/onboarding/validate-token' => Http::response(null, 200),
