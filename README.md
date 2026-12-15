@@ -44,3 +44,24 @@ php artisan vendor:publish --provider="BenefitsMe\ApiAuth\Provider\AuthServicePr
 ├── README.md                # Project documentation
 └── LICENSE                  # License file
 ```
+
+## Versioning
+
+Releases are cut automatically by [release-please](https://github.com/googleapis/release-please) from the commits on `develop`. Commit messages and PR titles must follow [Conventional Commits](https://www.conventionalcommits.org/) — a merge commit carries the PR title in its body, a squash merge uses the PR title, or the commit message when the PR has a single commit:
+
+| Commit type | Version bump |
+|---|---|
+| `fix:` | patch (`1.2.0` → `1.2.1`) |
+| `feat:` | minor (`1.2.0` → `1.3.0`) |
+| `feat!:` / `fix!:` or a `BREAKING CHANGE:` footer | major (`1.2.0` → `2.0.0`) |
+| `chore:`, `ci:`, `docs:`, `refactor:`, `test:` | no release |
+
+Mark a breaking change in a commit on the branch (`feat!:` or a `BREAKING CHANGE:` footer). A `!` in the PR title alone is not picked up from a merge commit.
+
+How a release happens:
+
+1. After a releasable commit lands on `develop`, release-please opens or updates a release PR titled `chore(develop): release X.Y.Z` from the branch `release-please--branches--develop`, labelled `autorelease: pending`. Do not rename that PR, edit its body or remove the label — release-please relies on all three to recognise it.
+2. Merging the release PR creates the git tag `vX.Y.Z` and a GitHub Release, and updates `CHANGELOG.md` and `.release-please-manifest.json`.
+3. Consuming projects pick up minor and patch releases within their version constraint with `composer update benefits-me/php-api-auth`. A major release needs the constraint raised in the consuming project first.
+
+Do not create version tags by hand. release-please computes the next version from `.release-please-manifest.json`, so a manual tag puts it out of sync.
