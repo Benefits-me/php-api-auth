@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: googleapis/release-please-action@v4
         with:
-          # Libraries are not deployed and all version tags live on develop.
+          # Libraries are not deployed, so releases are cut from develop.
           target-branch: develop
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
