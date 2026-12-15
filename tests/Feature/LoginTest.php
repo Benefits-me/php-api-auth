@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BenefitsMe\ApiAuth\Contracts\TokenProviderInterface;
 use Illuminate\Support\Facades\Http;
 use BenefitsMe\ApiAuth\Services\AuthService;
 
@@ -24,7 +25,7 @@ it('can one user log in', function () {
         $apiBaseUrl . '/login' => Http::response($result, 201),
     ]);
 
-    $service = new AuthService();
+    $service = new AuthService(Mockery::mock(TokenProviderInterface::class));
     $response = $service->login('super.admin@localhost', 'password');
 
     expect($response)->toBe($result);
