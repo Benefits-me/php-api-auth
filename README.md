@@ -26,6 +26,7 @@ php artisan vendor:publish --provider="BenefitsMe\ApiAuth\Provider\AuthServicePr
 
 ```text
 /
+├── .github/workflows/       # GitHub Actions workflows
 ├── config/                  # Configuration files (e.g. api-auth.php)
 ├── src/                     # Library source code
 │   ├── Enums/               # Enum types
@@ -41,6 +42,9 @@ php artisan vendor:publish --provider="BenefitsMe\ApiAuth\Provider\AuthServicePr
 ├── composer.json            # Composer configuration file
 ├── composer.lock            # Composer lock file
 ├── phpunit.xml              # PHPUnit configuration
+├── .release-please-manifest.json # Current released version, updated by release-please
+├── release-please-config.json  # release-please configuration
+├── CHANGELOG.md             # Release notes (created by release-please)
 ├── README.md                # Project documentation
 └── LICENSE                  # License file
 ```
@@ -65,7 +69,7 @@ release-please reads the branch commits that were committed after the last relea
 How a release happens:
 
 1. After a releasable commit lands on `develop`, release-please opens or updates a release PR titled `chore(develop): release X.Y.Z` from the branch `release-please--branches--develop`, labelled `autorelease: pending`. Do not rename that PR, edit its body or remove the label — release-please relies on all three to recognise it.
-2. Before merging, check the version in the title: a major bump breaks the version constraint of every consuming project.
+2. Before merging, check the version in the title: a major release is not picked up by consuming projects until they raise their constraint, so make sure it is intended.
 3. Merging the release PR creates the git tag `vX.Y.Z` and a GitHub Release, and updates `CHANGELOG.md` and `.release-please-manifest.json`.
 4. Consuming projects pick up minor and patch releases within their version constraint with `composer update benefits-me/php-api-auth`. A major release needs the constraint raised in the consuming project first.
 
