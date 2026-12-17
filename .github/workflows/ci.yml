@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         php: ['8.2', '8.3']
-        laravel: ['11', '12', '13']
+        laravel: ['12', '13']
         exclude:
           # Laravel 13 requires PHP 8.3.
           - php: '8.2'
@@ -37,62 +37,8 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
 
-      # Laravel 11 no longer gets security fixes, so composer's advisory block refuses every laravel/framework 11.x.
-      # The list applies to the Laravel 11 cells of this CI run only: it resolves the package's own test dependencies.
-      # Apps that require this package resolve and audit laravel/framework through their own composer.lock.
-      # The package uses only the HTTP client (Illuminate\Http\Client, Facades\Http) and a service provider, none of
-      # the components below. The list goes away together with the Laravel 11 cells (IT-5057).
-      - name: Allow known Laravel 11 advisories
-        if: matrix.laravel == '11'
-        run: |
-          ignored=(
-            # Validation; package uses no validator or Rule
-            PKSA-16fm-tg19-kz9f   # decimal rule regex DoS
-            PKSA-4zx3-v5y3-4kd2   # file validation bypass via Request::all()
-            PKSA-5dj2-fd25-jhbd   # validation message formatting memory exhaustion
-            PKSA-6gnv-zb3x-x4nv   # nested sometimes rules skipped
-            PKSA-72qz-99bg-gc1h   # distinct rule DoS
-            PKSA-7567-ypy7-f3yn   # numeric rule exponent DoS
-            PKSA-7fhc-d1t3-wccc   # in / Rule::in loose comparison
-            PKSA-8xww-thk8-8pd2   # distinct rule bypass, invalid UTF-8 keys
-            PKSA-9k58-88tz-n56v   # distinct rule empty keys
-            PKSA-mdq4-51ck-6kdq   # CRLF injection in email rule
-            PKSA-nbbk-znnv-3y2b   # empty array key validation bypass
-            PKSA-nrwf-drgv-dtyn   # exists rule bypass on MySQL
-            PKSA-sr9t-nhyt-2gqs   # Rule::exists/unique where() predicates
-            PKSA-xggw-63vc-6cjz   # email validation DoS
-
-            # Incoming HTTP requests of the host app; package registers no routes or middleware
-            PKSA-273f-gxck-7gpy   # DoS via crafted JSON request body
-            PKSA-2jm5-zg8t-gmsk   # TrustProxies host header spoofing
-            PKSA-3hwq-8887-7jyg   # TrustProxies X-Forwarded-Prefix
-            PKSA-wc5q-4dzj-9kcd   # X-Forwarded-Prefix URL injection
-            PKSA-h3t8-9js4-fnmt   # RedirectResponse::enforceSameOrigin open redirect
-            PKSA-m5cs-t1y6-qpcs   # temporary signed URL path confusion
-            PKSA-ttj4-387d-f4dg   # temporary signed URL expiration bypass
-            PKSA-z7tc-rpn4-1cc2   # temporary signed URL expiration bypass (numeric keys)
-
-            # Views, mail, frontend assets; package renders nothing
-            PKSA-3x2y-3rbt-8qtd   # Blade dynamic component attributes
-            PKSA-c3qv-pyjx-rn63   # Blade component attribute bag XSS
-            PKSA-d5tc-s1qs-h781   # debug error page XSS
-            PKSA-xdzw-wz88-g4fr   # Vite asset tag attributes
-            PKSA-zz6c-99qn-3hnd   # Markdown mail encoding with cached views
-
-            # Database, auth and other components; package has no models, guards or queries
-            PKSA-ckqv-7yzv-gvdp   # Sanctum guard inside an eager-loaded relation
-            PKSA-qvhs-ry2j-51w5   # Eloquent mass-assignment guard bypass
-            PKSA-gzfy-jkc7-87gz   # PostgreSQL query grammar
-            PKSA-t3j2-z489-s8s7   # whereRelation() / wherePivot() / whereNot() operator injection
-            PKSA-4wqj-2k6d-zyg3   # Storage signed URLs
-            PKSA-sgm8-1xcp-bj7c   # Broadcasting JSONP callback
-            PKSA-yxbx-3c9s-cjt9   # Concurrency process output
-            PKSA-zqv1-wb2k-m778   # Illuminate\JsonSchema deserializer
-          )
-          composer config --global --json policy.advisories.ignore-id "$(printf '%s\n' "${ignored[@]}" | jq -R . | jq -sc .)"
-
       # No composer.lock in a library: each cell resolves fresh against its Laravel major,
-      # composer picks the matching orchestra/testbench (9 / 10 / 11).
+      # composer picks the matching orchestra/testbench (10 / 11).
       - name: Install Composer dependencies
         run: composer update --with "laravel/framework:^${{ matrix.laravel }}.0" --with-all-dependencies --prefer-dist --no-interaction --no-progress
 
